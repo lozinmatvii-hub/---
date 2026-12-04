@@ -1,0 +1,508 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Правда або дія</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700&family=Unbounded:wght@500;700;900&display=swap">
+<style>
+/* Layout: кожен крок гри — окреме вікно (вхід, кімната, черга, вибір, завдання, рахунок). Правда = синьо-фіолетовий, Дія = кораловий. */
+:root {
+  color-scheme: light;
+  --bg: #f2f0f8; --surface: #ffffff; --fg: #1c1738; --muted: #6a6586; --line: #d9d5ea;
+  --truth: #4a3cf0; --truth-ink: #ffffff; --dare: #e8452a; --dare-ink: #ffffff; --ok: #1f8a57; --ok-ink: #ffffff;
+  --font-display: "Unbounded", "Arial Black", system-ui, sans-serif;
+  --font-body: "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14112b; --surface: #1e1a3d; --fg: #f0eefb; --muted: #a19cc4; --line: #34305c;
+    --truth: #8a7dff; --truth-ink: #14112b; --dare: #ff7457; --dare-ink: #14112b; --ok: #4fd08f; --ok-ink: #0e2a1d;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 16px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-top: max(24px, env(safe-area-inset-top, 0px)); padding-bottom: max(40px, env(safe-area-inset-bottom, 0px));
+  min-height: 100vh;
+}
+[hidden] { display: none !important; }
+.wrap { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+h1, h2 { font-family: var(--font-display); text-wrap: balance; margin: 0; line-height: 1.1; }
+h1 { font-size: clamp(1.9rem, 8vw, 2.8rem); font-weight: 900; letter-spacing: -0.02em; }
+h1 .t { color: var(--truth); } h1 .d { color: var(--dare); }
+h2 { font-size: 1.25rem; font-weight: 700; }
+p { margin: 0; }
+.lead { color: var(--muted); max-width: 46ch; }
+.label { font-size: .72rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: stretch; }
+.row > * { min-width: 0; }
+input[type=text] { flex: 1 1 140px; font: inherit; color: var(--fg); background: var(--bg); border: 1.5px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+input[type=text]::placeholder { color: var(--muted); }
+input.code { text-transform: uppercase; letter-spacing: .3em; font-family: var(--font-display); font-weight: 700; text-align: center; }
+button { font: inherit; cursor: pointer; border: 0; color: inherit; }
+button:focus-visible, input:focus-visible { outline: 3px solid var(--truth); outline-offset: 2px; }
+.btn { font-weight: 700; border-radius: 12px; padding: 12px 18px; background: var(--fg); color: var(--bg); transition: transform .12s; }
+.btn:active { transform: scale(.97); }
+.btn.ghost { background: transparent; color: var(--fg); border: 1.5px solid var(--line); }
+.btn.big { padding: 18px 20px; font-size: 1.05rem; width: 100%; }
+.btn[disabled] { opacity: .4; cursor: not-allowed; }
+.gbtn { background: var(--bg); border: 1.5px solid var(--line); border-radius: 12px; padding: 0 14px; font-weight: 700; min-height: 46px; }
+.divider { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: .8rem; }
+.divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.chips { display: flex; flex-direction: column; gap: 8px; }
+.pl { display: flex; align-items: center; gap: 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 8px 8px 8px 14px; }
+.pl .n { flex: 1; font-weight: 700; overflow-wrap: anywhere; }
+.pl .tag { font-size: .72rem; color: var(--muted); font-weight: 700; }
+.pl .g { background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: .78rem; font-weight: 700; color: var(--muted); }
+.pl button.g { color: var(--fg); }
+.pl .x { background: transparent; color: var(--muted); width: 28px; height: 28px; border-radius: 50%; font-size: 1.2rem; line-height: 1; }
+.pl .x:hover { background: var(--line); }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--line); flex: none; }
+.dot.on { background: var(--ok); }
+.seg { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.seg button { background: var(--bg); border: 1.5px solid var(--line); border-radius: 12px; padding: 10px 8px; font-weight: 700; display: flex; flex-direction: column; gap: 2px; align-items: center; text-align: center; }
+.seg button small { font-weight: 400; color: var(--muted); font-size: .72rem; }
+.seg button[aria-pressed="true"] { border-color: var(--fg); background: var(--surface); box-shadow: 0 0 0 1px var(--fg) inset; }
+.seg button[disabled] { cursor: default; }
+.roomcode { font-family: var(--font-display); font-weight: 900; font-size: clamp(2.2rem, 12vw, 3.4rem); letter-spacing: .18em; text-align: center; }
+.stage { min-height: min(70vh, 520px); justify-content: center; text-align: center; align-items: center; padding: 28px 20px; gap: 22px; }
+.who { font-family: var(--font-display); font-weight: 900; font-size: clamp(2rem, 10vw, 3.4rem); line-height: 1.05; word-break: break-word; }
+.who.spin { opacity: .55; }
+.note { font-size: .85rem; color: var(--muted); }
+.choices { display: grid; grid-template-columns: 1fr; gap: 12px; width: 100%; }
+.pick { border-radius: 16px; padding: 26px 10px; font-family: var(--font-display); font-weight: 700; font-size: 1.25rem; width: 100%; }
+.pick:active { transform: scale(.98); }
+.pick.truth { background: var(--truth); color: var(--truth-ink); }
+.pick.dare { background: var(--dare); color: var(--dare-ink); }
+.pick.done { background: var(--ok); color: var(--ok-ink); }
+.pick.pass { background: transparent; color: var(--fg); border: 1.5px solid var(--line); }
+.pick[disabled] { opacity: .5; }
+.card { width: 100%; border-radius: 18px; padding: 24px 20px; text-align: left; display: flex; flex-direction: column; gap: 14px; }
+.card.truth { background: var(--truth); color: var(--truth-ink); }
+.card.dare { background: var(--dare); color: var(--dare-ink); }
+.card .label { color: inherit; opacity: .8; }
+.card .text { font-family: var(--font-display); font-weight: 500; font-size: clamp(1.1rem, 4.6vw, 1.45rem); line-height: 1.3; text-wrap: pretty; }
+.timer { font-family: var(--font-display); font-weight: 700; font-variant-numeric: tabular-nums; }
+.timer-btn { align-self: flex-start; background: rgba(255,255,255,.22); border-radius: 10px; padding: 8px 14px; font-weight: 700; color: inherit; }
+@media (prefers-color-scheme: dark) { .timer-btn { background: rgba(20,17,43,.18); } }
+.verdict { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; }
+.verdict .pick { font-size: 1.05rem; padding: 22px 8px; }
+.scores { display: flex; flex-direction: column; gap: 8px; }
+.score { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
+.score.me { border-color: var(--fg); box-shadow: 0 0 0 1px var(--fg) inset; }
+.score .n { flex: 1; font-weight: 700; overflow-wrap: anywhere; }
+.score .p { font-family: var(--font-display); font-weight: 700; font-variant-numeric: tabular-nums; }
+.score .meta { font-size: .75rem; color: var(--muted); }
+.score .x { background: transparent; color: var(--muted); width: 28px; height: 28px; border-radius: 50%; font-size: 1.2rem; line-height: 1; }
+.stack { display: flex; flex-direction: column; gap: 10px; width: 100%; }
+.toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: max(20px, env(safe-area-inset-bottom, 0px)); background: var(--fg); color: var(--bg); padding: 12px 18px; border-radius: 12px; font-weight: 700; max-width: min(92vw, 460px); text-align: center; z-index: 10; }
+.conn { font-size: .8rem; color: var(--dare); font-weight: 700; text-align: center; }
+@media (prefers-reduced-motion: reduce) { .btn, .pick { transition: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header id="head" style="display:flex;flex-direction:column;gap:10px">
+    <h1><span class="t">Правда</span> або <span class="d">дія</span></h1>
+    <p class="lead">Онлайн-гра для компанії. Кожен грає зі свого телефона, завдання з'являються в усіх одночасно.</p>
+  </header>
+
+  <p class="conn" id="conn" hidden>Немає зв'язку із сервером. Пробуємо знову…</p>
+
+  <section id="s-loading" class="panel stage" hidden><p class="note">Підключаємось до кімнати…</p></section>
+
+  <!-- Вхід -->
+  <section id="s-home" class="panel" hidden>
+    <h2>Хто ти?</h2>
+    <div class="row">
+      <input type="text" id="nameInput" maxlength="20" placeholder="Твоє ім'я" aria-label="Твоє ім'я" autocomplete="off">
+      <button class="gbtn" id="homeG" type="button" aria-label="Стать для закінчень у завданнях">Він</button>
+    </div>
+    <p class="note">Стать потрібна для правильних закінчень у завданнях. Вгадується за ім'ям, її можна змінити.</p>
+    <button class="btn big" id="createBtn" type="button">Створити кімнату</button>
+    <div class="divider">або</div>
+    <div class="row">
+      <input type="text" class="code" id="codeInput" maxlength="4" placeholder="КОД" aria-label="Код кімнати" autocomplete="off" autocapitalize="characters">
+      <button class="btn" id="joinBtn" type="button">Приєднатися</button>
+    </div>
+  </section>
+
+  <!-- Кімната -->
+  <section id="s-lobby" class="panel" hidden>
+    <span class="label">Код кімнати</span>
+    <div class="roomcode" id="lobbyCode"></div>
+    <div class="row">
+      <input type="text" id="linkInput" readonly aria-label="Посилання для друзів">
+      <button class="btn" id="copyBtn" type="button">Копіювати</button>
+    </div>
+    <h2>Гравці <span id="plCount" class="note"></span></h2>
+    <div class="chips" id="lobbyPlayers"></div>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <span class="label">Для кого гра</span>
+      <div class="seg" id="modes" style="grid-template-columns:repeat(3,1fr)">
+        <button type="button" data-m="school">Школа</button>
+        <button type="button" data-m="normal">Звичайний</button>
+        <button type="button" data-m="adult">18+</button>
+      </div>
+      <p class="note" id="modeNote"></p>
+      <button type="button" class="btn" id="adultConfirm" hidden>Так, усі гравці мають 18+. Увімкнути</button>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <span class="label">Рівень</span>
+      <div class="seg" id="levels">
+        <button type="button" data-l="easy">Легко<small>знайомство</small></button>
+        <button type="button" data-l="fun">Весело<small>для компанії</small></button>
+        <button type="button" data-l="bold">Сміливо<small>без сорому</small></button>
+        <button type="button" data-l="love">Про любов<small>ти любиш гравця? персонажі</small></button>
+      </div>
+    </div>
+    <button class="btn big" id="startBtn" type="button">Почати гру</button>
+    <p class="note" id="lobbyNote"></p>
+    <button class="btn ghost" id="leaveBtn1" type="button">Вийти з кімнати</button>
+  </section>
+
+  <!-- Черга -->
+  <section id="s-turn" class="panel stage" hidden>
+    <span class="label">Черга</span>
+    <div class="who" id="turnWho">Хто перший?</div>
+    <p class="note" id="turnNote" aria-live="polite"></p>
+    <div class="stack">
+      <button class="btn big" id="nextBtn" type="button">Обрати гравця</button>
+      <button class="btn ghost" id="scoresBtn" type="button">Рахунок</button>
+    </div>
+  </section>
+
+  <!-- Вибір -->
+  <section id="s-choose" class="panel stage" hidden>
+    <span class="label" id="chLabel">Твій вибір</span>
+    <div class="who" id="chWho"></div>
+    <div class="choices" id="chChoices">
+      <button class="pick truth" id="pickTruth" type="button">Правда</button>
+      <button class="pick dare" id="pickDare" type="button">Дія</button>
+    </div>
+    <p class="note" id="chNote"></p>
+  </section>
+
+  <!-- Завдання -->
+  <section id="s-card" class="panel stage" hidden>
+    <span class="label" id="cdWho"></span>
+    <div class="card" id="card">
+      <span class="label" id="cardType"></span>
+      <p class="text" id="cardText"></p>
+      <button class="timer-btn" id="timerBtn" type="button" hidden>Таймер: <span class="timer" id="timerVal">60</span> с</button>
+    </div>
+    <div class="verdict">
+      <button class="pick done" id="doneBtn" type="button">Виконано +1</button>
+      <button class="pick pass" id="skipBtn" type="button">Пас −1</button>
+    </div>
+    <p class="note">Виконано чи ні, вирішує компанія. Натиснути може будь-хто.</p>
+  </section>
+
+  <!-- Рахунок -->
+  <section id="s-scores" class="panel" hidden>
+    <h2>Рахунок</h2>
+    <div class="scores" id="scores"></div>
+    <div class="stack">
+      <button class="btn big" id="contBtn" type="button">Продовжити гру</button>
+      <button class="btn ghost" id="resetBtn" type="button">Обнулити рахунок</button>
+      <button class="btn ghost" id="toLobbyBtn" type="button">Повернутися до кімнати</button>
+      <button class="btn ghost" id="leaveBtn2" type="button">Вийти з кімнати</button>
+    </div>
+  </section>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var LS = 'pravda-online-v1';
+  var LEVEL_NAMES = { easy: 'Легко', fun: 'Весело', bold: 'Сміливо', love: 'Про любов' };
+  var SCREENS = ['loading', 'home', 'lobby', 'turn', 'choose', 'card', 'scores'];
+
+  var S = null, ME = null, CODE = null, online = {}, busy = false;
+  var adultArmed = false, showScores = false, rolling = false, pollTimer = null, cardTimer = null, cardSec = 60, toastTimer = null;
+  var homeG = 'm', homeGTouched = false;
+  var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ---------- допоміжне ---------- */
+  var MALE_A = ['микита', 'лука', 'сава', 'кузьма', 'гаврило', 'ілля', 'дмитро', 'данило', 'богдан'];
+  function guessGender(name) {
+    var low = name.trim().toLowerCase(), last = low.slice(-1);
+    if (MALE_A.indexOf(low) !== -1) return 'm';
+    return (last === 'а' || last === 'я') ? 'f' : 'm';
+  }
+  function toast(msg) {
+    var t = $('toast'); t.textContent = msg; t.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { t.hidden = true; }, 3500);
+  }
+  function setConn(ok) { $('conn').hidden = ok; }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function me() { return S && S.players.filter(function (p) { return p.id === ME; })[0]; }
+  function byId(id) { return S && S.players.filter(function (p) { return p.id === id; })[0]; }
+  function isHost() { return S && S.hostId === ME; }
+  function show(name) {
+    SCREENS.forEach(function (s) { $('s-' + s).hidden = s !== name; });
+    $('head').hidden = !(name === 'home' || name === 'lobby');
+    if (name !== 'card') stopCardTimer();
+  }
+  function api(method, url, body) {
+    return fetch(url, {
+      method: method, cache: 'no-store',
+      headers: body ? { 'Content-Type': 'application/json' } : undefined,
+      body: body ? JSON.stringify(body) : undefined
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok) { var e = new Error(j.error || 'Помилка'); e.status = r.status; e.gone = !!j.gone; throw e; }
+        return j;
+      });
+    });
+  }
+
+  /* ---------- сесія ---------- */
+  function saveSession() { try { localStorage.setItem(LS, JSON.stringify({ code: CODE, pid: ME })); } catch (e) {} }
+  function clearSession() { try { localStorage.removeItem(LS); } catch (e) {} }
+  function loadSession() { try { return JSON.parse(localStorage.getItem(LS) || 'null'); } catch (e) { return null; } }
+  function leaveLocal(msg) {
+    clearTimeout(pollTimer); S = null; ME = null; CODE = null; online = {}; showScores = false; rolling = false;
+    clearSession(); history.replaceState(null, '', location.pathname);
+    setConn(true); show('home'); if (msg) toast(msg);
+  }
+  function enterRoom(code, pid, state) {
+    CODE = code; ME = pid; S = null; showScores = false; saveSession();
+    history.replaceState(null, '', location.pathname + '#' + code);
+    apply(state); schedulePoll();
+  }
+
+  /* ---------- стан і опитування ---------- */
+  function apply(ns) {
+    if (S && ns.v < S.v) return;
+    var prev = S; S = ns;
+    if (prev && prev.phase !== S.phase) showScores = false;
+    if (prev && prev.phase === 'turn' && S.phase === 'choose' && !reduce) { startRoll(); return; }
+    draw();
+  }
+  function startRoll() {
+    rolling = true; show('turn');
+    $('turnNote').textContent = ''; $('nextBtn').disabled = true; $('turnWho').classList.add('spin');
+    var steps = 14, i = 0, d = 60;
+    (function tick() {
+      if (i >= steps || !S) { rolling = false; $('turnWho').classList.remove('spin'); $('nextBtn').disabled = false; draw(); return; }
+      $('turnWho').textContent = S.players[Math.floor(Math.random() * S.players.length)].name;
+      i++; d += 14; setTimeout(tick, d);
+    })();
+  }
+  function schedulePoll() { clearTimeout(pollTimer); if (CODE) pollTimer = setTimeout(poll, document.hidden ? 5000 : 1800); }
+  function poll() {
+    if (!CODE || !ME) return;
+    api('GET', '/api/room?code=' + encodeURIComponent(CODE) + '&pid=' + ME + '&v=' + (S ? S.v : -1)).then(function (j) {
+      setConn(true);
+      if (j.gone) { leaveLocal('Вас вилучено з кімнати або кімнату закрито.'); return; }
+      var changed = JSON.stringify(j.online || {}) !== JSON.stringify(online);
+      online = j.online || {};
+      if (j.state) apply(j.state); else if (changed && !rolling) draw();
+      schedulePoll();
+    }).catch(function (e) {
+      if (e.status === 404) { leaveLocal('Кімнату не знайдено. Можливо, вона закрилась.'); return; }
+      setConn(false); schedulePoll();
+    });
+  }
+  function act(action, extra) {
+    if (busy || !CODE) return Promise.resolve(null);
+    busy = true;
+    var body = { action: action, code: CODE, pid: ME };
+    for (var k in extra) body[k] = extra[k];
+    return api('POST', '/api/room', body).then(function (j) {
+      if (j.gone) { leaveLocal(); return j; }
+      if (j.state) apply(j.state);
+      return j;
+    }).catch(function (e) {
+      if (e.gone || e.status === 404) leaveLocal(e.message); else toast(e.message);
+      return null;
+    }).then(function (j) { busy = false; return j; });
+  }
+
+  /* ---------- відмальовування ---------- */
+  function draw() {
+    if (!S || rolling) return;
+    var m = me();
+    if (!m) return;
+    if (S.phase === 'lobby') { renderLobby(); show('lobby'); return; }
+    if (showScores) { renderScores(); show('scores'); return; }
+    if (S.phase === 'turn') { renderTurn(); show('turn'); return; }
+    if (S.phase === 'choose') { renderChoose(); show('choose'); return; }
+    if (S.phase === 'card') { renderCard(); show('card'); return; }
+  }
+  function dotFor(id) { var d = el('span', 'dot' + (online[id] || id === ME ? ' on' : '')); d.title = online[id] ? 'онлайн' : 'не в мережі'; return d; }
+
+  function renderLobby() {
+    $('lobbyCode').textContent = S.code;
+    $('linkInput').value = location.origin + location.pathname + '#' + S.code;
+    $('plCount').textContent = '(' + S.players.length + ')';
+    var box = $('lobbyPlayers'); box.textContent = '';
+    S.players.forEach(function (p) {
+      var r = el('div', 'pl');
+      r.appendChild(dotFor(p.id));
+      r.appendChild(el('span', 'n', p.name + (p.id === ME ? ' (ти)' : '')));
+      if (p.id === S.hostId) r.appendChild(el('span', 'tag', 'ведучий'));
+      if (p.id === ME) {
+        var g = el('button', 'g', p.g === 'f' ? 'Вона' : 'Він'); g.type = 'button';
+        g.setAttribute('aria-label', 'Змінити стать');
+        g.onclick = function () { act('setGender', { g: p.g === 'f' ? 'm' : 'f' }); };
+        r.appendChild(g);
+      } else r.appendChild(el('span', 'g', p.g === 'f' ? 'Вона' : 'Він'));
+      if (isHost() && p.id !== ME) {
+        var x = el('button', 'x', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Вилучити ' + p.name);
+        x.onclick = function () { act('kick', { target: p.id }); };
+        r.appendChild(x);
+      }
+      box.appendChild(r);
+    });
+    Array.prototype.forEach.call($('levels').children, function (b) {
+      b.setAttribute('aria-pressed', String(b.dataset.l === S.level));
+      b.disabled = !isHost();
+    });
+    var LOVE_SUB = { school: 'драма, кіно, персонажі', normal: 'ти любиш гравця? персонажі', adult: 'флірт і чесні питання' };
+    var MODE_NOTE = {
+      school: 'Завдання для школярів: без поцілунків, симпатій у класі, дзвінків і повідомлень іншим людям та принизливих завдань. «Про любов» тут це драма й театр у стилі мелодрами.',
+      normal: 'Звичайний режим: для компанії друзів, є питання про симпатії між гравцями. Без відвертого змісту.',
+      adult: 'Режим 18+: для дорослих. Відверті питання й флірт, без відвертого сексу й примусу. Будь-яке завдання можна пропустити.'
+    };
+    $('levels').querySelector('[data-l="love"] small').textContent = LOVE_SUB[S.mode];
+    Array.prototype.forEach.call($('modes').children, function (b) {
+      b.setAttribute('aria-pressed', String(b.dataset.m === S.mode));
+      b.disabled = !isHost();
+    });
+    $('modeNote').textContent = MODE_NOTE[S.mode];
+    if (S.mode === 'adult') adultArmed = false;
+    $('adultConfirm').hidden = !(adultArmed && isHost() && S.mode !== 'adult');
+    $('startBtn').hidden = !isHost();
+    $('startBtn').disabled = S.players.length < 2;
+    $('lobbyNote').textContent = isHost()
+      ? (S.players.length < 2 ? 'Чекаємо друзів. Потрібно щонайменше двоє гравців.' : 'Усі зібрались? Натисни «Почати гру».')
+      : 'Чекаємо, поки ведучий (' + (byId(S.hostId) || { name: '…' }).name + ') почне гру. Рівень: ' + LEVEL_NAMES[S.level] + '.';
+  }
+  function renderTurn() {
+    var total = S.players.reduce(function (a, p) { return a + p.turns; }, 0);
+    $('turnWho').textContent = total ? 'Далі?' : 'Хто перший?';
+    $('turnNote').textContent = S.note || ('Рівень: ' + LEVEL_NAMES[S.level] + (S.mode === 'adult' ? ' · 18+' : ''));
+  }
+  function renderChoose() {
+    var cur = byId(S.current), mine = S.current === ME;
+    $('chWho').textContent = cur ? cur.name : '';
+    $('chLabel').textContent = mine ? 'Твій вибір' : 'Обирає';
+    $('chChoices').hidden = !mine;
+    $('chNote').textContent = mine ? '' : 'Чекаємо, що обере ' + (cur ? cur.name : 'гравець') + '…';
+  }
+  function renderCard() {
+    var cur = byId(S.current);
+    $('card').className = 'card ' + S.card.kind;
+    $('cdWho').textContent = cur ? cur.name : '';
+    $('cardType').textContent = S.card.kind === 'truth' ? 'Правда' : 'Дія';
+    $('cardText').textContent = S.card.text;
+    $('timerBtn').hidden = S.card.kind !== 'dare';
+  }
+  function renderScores() {
+    var box = $('scores'); box.textContent = '';
+    S.players.forEach(function (p) {
+      var r = el('div', 'score' + (p.id === ME ? ' me' : ''));
+      r.appendChild(dotFor(p.id));
+      r.appendChild(el('span', 'n', p.name));
+      r.appendChild(el('span', 'meta', p.turns + ' ходів'));
+      r.appendChild(el('span', 'p', String(p.score)));
+      if (isHost() && p.id !== ME) {
+        var x = el('button', 'x', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Вилучити ' + p.name);
+        x.onclick = function () { act('kick', { target: p.id }); };
+        r.appendChild(x);
+      }
+      box.appendChild(r);
+    });
+    $('resetBtn').hidden = !isHost(); $('toLobbyBtn').hidden = !isHost();
+  }
+
+  /* ---------- таймер ---------- */
+  function stopCardTimer() { if (cardTimer) { clearInterval(cardTimer); cardTimer = null; } cardSec = 60; $('timerVal').textContent = '60'; }
+
+  /* ---------- події ---------- */
+  $('nameInput').addEventListener('input', function () {
+    if (!homeGTouched) { homeG = guessGender($('nameInput').value); }
+    $('homeG').textContent = homeG === 'f' ? 'Вона' : 'Він';
+  });
+  $('homeG').onclick = function () { homeGTouched = true; homeG = homeG === 'f' ? 'm' : 'f'; $('homeG').textContent = homeG === 'f' ? 'Вона' : 'Він'; };
+  $('codeInput').addEventListener('input', function () { this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g, ''); });
+
+  function needName() {
+    var n = $('nameInput').value.trim();
+    if (!n) { toast('Введи своє ім’я.'); $('nameInput').focus(); return null; }
+    return n;
+  }
+  $('createBtn').onclick = function () {
+    var n = needName(); if (!n || busy) return; busy = true;
+    api('POST', '/api/room', { action: 'create', name: n, g: homeG }).then(function (j) { busy = false; enterRoom(j.code, j.pid, j.state); })
+      .catch(function (e) { busy = false; toast(e.message); });
+  };
+  $('joinBtn').onclick = function () {
+    var n = needName(); if (!n || busy) return;
+    var c = $('codeInput').value.trim();
+    if (c.length !== 4) { toast('Введи код із 4 символів.'); $('codeInput').focus(); return; }
+    busy = true;
+    api('POST', '/api/room', { action: 'join', code: c, name: n, g: homeG }).then(function (j) { busy = false; enterRoom(c, j.pid, j.state); })
+      .catch(function (e) { busy = false; toast(e.message); });
+  };
+  $('copyBtn').onclick = function () {
+    var inp = $('linkInput'), done = function () { toast('Посилання скопійовано.'); };
+    if (navigator.share) { navigator.share({ title: 'Правда або дія', text: 'Заходь грати. Код кімнати: ' + CODE, url: inp.value }).catch(function () {}); return; }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(inp.value).then(done, function () { inp.select(); toast('Виділено. Скопіюй вручну.'); });
+    } else { inp.select(); toast('Виділено. Скопіюй вручну.'); }
+  };
+  $('levels').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b || !isHost()) return;
+    act('setLevel', { level: b.dataset.l });
+  });
+  $('modes').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b || !isHost()) return;
+    if (b.dataset.m === 'adult' && S.mode !== 'adult') { adultArmed = true; renderLobby(); return; }
+    adultArmed = false; act('setMode', { mode: b.dataset.m });
+  });
+  $('adultConfirm').onclick = function () { adultArmed = false; act('setMode', { mode: 'adult' }); };
+  $('startBtn').onclick = function () { act('start', {}); };
+  $('nextBtn').onclick = function () { act('spin', {}); };
+  $('pickTruth').onclick = function () { act('choose', { kind: 'truth' }); };
+  $('pickDare').onclick = function () { act('choose', { kind: 'dare' }); };
+  $('doneBtn').onclick = function () { act('verdict', { result: 'done' }); };
+  $('skipBtn').onclick = function () { act('verdict', { result: 'pass' }); };
+  $('scoresBtn').onclick = function () { showScores = true; draw(); };
+  $('contBtn').onclick = function () { showScores = false; draw(); };
+  $('resetBtn').onclick = function () { act('reset', {}).then(function () { showScores = false; draw(); }); };
+  $('toLobbyBtn').onclick = function () { act('lobby', {}); };
+  function leave() { var c = CODE, p = ME; clearTimeout(pollTimer); api('POST', '/api/room', { action: 'leave', code: c, pid: p }).catch(function () {}); leaveLocal(); }
+  $('leaveBtn1').onclick = leave; $('leaveBtn2').onclick = leave;
+  $('timerBtn').onclick = function () {
+    if (cardTimer) { stopCardTimer(); return; }
+    cardTimer = setInterval(function () {
+      cardSec--; $('timerVal').textContent = Math.max(cardSec, 0);
+      if (cardSec <= 0) { clearInterval(cardTimer); cardTimer = null; }
+    }, 1000);
+  };
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && CODE) { clearTimeout(pollTimer); poll(); } });
+
+  /* ---------- старт ---------- */
+  var hashCode = (location.hash || '').replace('#', '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+  var sess = loadSession();
+  if (sess && sess.code && sess.pid && (!hashCode || hashCode === sess.code)) {
+    CODE = sess.code; ME = sess.pid; show('loading'); poll();
+  } else {
+    if (hashCode.length === 4) $('codeInput').value = hashCode;
+    show('home');
+    if (hashCode.length === 4) $('nameInput').focus();
+  }
+})();
+</script>
+</body>
+</html>
